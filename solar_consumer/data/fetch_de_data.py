@@ -70,7 +70,7 @@ def fetch_de_data_generation() -> pd.DataFrame:
     # let the save step drop anything we already have.
     backfill_hours = int(os.getenv("DE_BACKFILL_HOURS", "24"))
 
-    end = pd.Timestamp.now(tz="UTC").floor("h")
+    end = pd.Timestamp.now(tz="UTC").ceil("h")
     start = end - pd.Timedelta(hours=backfill_hours)
 
     logger.info(f"Fetching German solar generation from {start} to {end}")
