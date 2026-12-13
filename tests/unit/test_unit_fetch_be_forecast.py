@@ -1,3 +1,4 @@
+import re
 from unittest.mock import patch
 
 import pandas as pd
@@ -6,6 +7,8 @@ from freezegun import freeze_time
 
 from solar_consumer.data.fetch_be_data import (
     BASE_URL_FORECAST,
+    REQUEST_LIMIT,
+    _fetch_records_time_window,
     fetch_be_data,
 )
 
@@ -189,3 +192,50 @@ def test_fetch_be_forecast_timeout(requests_mock):
         df = fetch_be_data(historic_or_forecast="forecast")
 
     assert df.empty
+
+
+class FakeExploreSession:
+    """Emulates the `where`, `order_by=datetime desc` and `limit` parameters of the Explore API."""
+
+    def __init__(self, records: list[dict]):
+        self.records = records
+        self.calls = 0
+
+    def get(self, url, params, timeout):
+        self.calls += 1
+        start, end = (pd.Timestamp(t) for t in re.findall(r'"([^"]+)"', params["where"]))
+        rows = [r for r in self.records if start <= pd.Timestamp(r["datetime"]) <= end]
+        rows.sort(key=lambda r: r["datetime"], reverse=True)
+        response = type("Response", (), {})()
+        response.raise_for_status = lambda: None
+        response.json = lambda: {"results": rows[: params["limit"]]}
+        return response
+
+
+# Unit test: pages that end inside a timestamp
+def test_fetch_records_time_window_timestamps_split_across_pages():
+    """
+    Every timestamp has one record per region. REQUEST_LIMIT is not a multiple of the
+    number of regions, so pages end inside a timestamp. All records must be returned once.
+    """
+    regions = ["Belgium", "Flanders", "Wallonia", "Brussels"]
+    assert REQUEST_LIMIT % len(regions) != 0
+
+    end = pd.Timestamp("2026-01-18T10:00:00Z")
+    timestamps = pd.date_range(end - pd.Timedelta(hours=23, minutes=45), end, freq="15min")
+    server = [
+        {"datetime": t.strftime("%Y-%m-%dT%H:%M:%S+00:00"), "region": region, "realtime": 1.0}
+        for t in timestamps
+        for region in regions
+    ]
+    assert len(server) == 384
+
+    session = FakeExploreSession(server)
+    with patch("solar_consumer.data.fetch_be_data._build_session", return_value=session):
+        records = _fetch_records_time_window(
+            timestamps[0].to_pydatetime(), end.to_pydatetime(), BASE_URL_FORECAST
+        )
+
+    keys = [(r["datetime"], r["region"]) for r in records]
+    assert len(keys) == len(set(keys)) == 384
+    assert set(keys) == {(r["datetime"], r["region"]) for r in server}
