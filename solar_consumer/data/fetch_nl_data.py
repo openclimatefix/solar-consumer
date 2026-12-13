@@ -270,6 +270,11 @@ def check_national_capacity_equals_regional_sum(data):
         df[df["region_id"] != 0].groupby("target_datetime_utc").sum()["capacity_kw"]
     )
 
+    # compare per datetime, datetimes in only one of the two series are not compared
+    national_capacities, regional_capacities = national_capacities.align(
+        regional_capacities, join="inner"
+    )
+
     # lets find the datetimes that are close enough
     update_idx = np.isclose(regional_capacities, national_capacities, atol=0, rtol=0.001)
     dont_update_capacity_datetimes = national_capacities.index[~update_idx]
