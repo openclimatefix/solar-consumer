@@ -22,7 +22,7 @@ def make_mock_client(rolling_capacity_watts: float | None) -> AsyncMock:
     mock_client = AsyncMock()
 
     mock_observer = MagicMock()
-    mock_observer.observer_name = "nednl_no_curtailment"
+    mock_observer.observer_name = "nednl"
     mock_client.list_observers.return_value = MagicMock(observers=[mock_observer])
 
     metadata = {
@@ -71,7 +71,7 @@ async def test_rolling_capacity_raised_to_max_generation():
     mock_client = make_mock_client(STORED_ROLLING_CAPACITY_WATTS)
     data = make_nl_data([16_000_000, 17_000_000, 10_000_000], STORED_CAPACITY_WATTS / 1000)
 
-    await save_generation_to_data_platform(data, mock_client, config_name="nl_no_curtailment")
+    await save_generation_to_data_platform(data, mock_client, config_name="nl")
 
     mock_client.batch_update_location_capacity.assert_called_once()
     request = mock_client.batch_update_location_capacity.call_args.args[0]
@@ -93,7 +93,7 @@ async def test_rolling_capacity_not_lowered():
     mock_client = make_mock_client(STORED_ROLLING_CAPACITY_WATTS)
     data = make_nl_data([10_000_000, 12_000_000, 9_000_000], STORED_CAPACITY_WATTS / 1000)
 
-    await save_generation_to_data_platform(data, mock_client, config_name="nl_no_curtailment")
+    await save_generation_to_data_platform(data, mock_client, config_name="nl")
 
     mock_client.batch_update_location_capacity.assert_not_called()
 
@@ -104,7 +104,7 @@ async def test_rolling_capacity_missing_from_metadata():
     mock_client = make_mock_client(rolling_capacity_watts=None)
     data = make_nl_data([16_000_000, 17_000_000, 10_000_000], STORED_CAPACITY_WATTS / 1000)
 
-    await save_generation_to_data_platform(data, mock_client, config_name="nl_no_curtailment")
+    await save_generation_to_data_platform(data, mock_client, config_name="nl")
 
     mock_client.batch_update_location_capacity.assert_not_called()
 
@@ -117,7 +117,7 @@ async def test_rolling_capacity_merged_with_capacity_update():
     new_capacity_kw = 21_000_000
     data = make_nl_data([10_000_000, 12_000_000, 16_000_000], new_capacity_kw)
 
-    await save_generation_to_data_platform(data, mock_client, config_name="nl_no_curtailment")
+    await save_generation_to_data_platform(data, mock_client, config_name="nl")
 
     mock_client.batch_update_location_capacity.assert_called_once()
     request = mock_client.batch_update_location_capacity.call_args.args[0]
@@ -128,11 +128,11 @@ async def test_rolling_capacity_merged_with_capacity_update():
 
 
 @pytest.mark.asyncio
-async def test_rolling_capacity_not_updated_for_curtailed_nl():
-    """The curtailed NedNL save doesn't touch the rolling capacity."""
+async def test_rolling_capacity_not_updated_for_nl_no_curtailment():
+    """The NedNL no curtailment save doesn't touch the rolling capacity."""
     mock_client = make_mock_client(STORED_ROLLING_CAPACITY_WATTS)
     data = make_nl_data([16_000_000, 17_000_000, 10_000_000], STORED_CAPACITY_WATTS / 1000)
 
-    await save_generation_to_data_platform(data, mock_client, config_name="nl")
+    await save_generation_to_data_platform(data, mock_client, config_name="nl_no_curtailment")
 
     mock_client.batch_update_location_capacity.assert_not_called()
