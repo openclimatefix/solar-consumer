@@ -102,7 +102,7 @@ The package provides three main functionalities:
 - `UK_PVLIVE_DOMAIN_URL`: For UK PVLive, the domain URL to fetch data from. Defaults to "api.pvlive.uk"
 - `DE_BACKFILL_HOURS=24`: For DE (ENTSOE), the amount of backfill hours we pull. ENTSOE only publishes settled values, so we always pull a window of recent history and let the save step drop anything already stored.
 - `DE_FORECAST_TYPE=day_ahead`: For DE (ENTSOE) forecasts, which of the three ENTSOE forecasts to collect. Can be "day_ahead", "intraday" or "current". Each one is saved by its own forecaster, for example `entsoe-de-day-ahead`.
-- `NL_POTENTIAL_GENERATION`: boolen, to create and save a potential solar generation
+- `NL_POTENTIAL_GENERATION`: boolen, to create and save a potential solar generation. This also raises the `rolling_capacity_watts` in the NL location metadata to the max potential generation, where it has been added. The `effective_capacity_watts` stays as the NedNL capacity.
 - `APIKEY_ENTSOE`: The ENTSOE api key. Needed for DE solar generation, and for NL day-ahead prices (used for NL potential generation). 
 
 ## Adding a New Country

@@ -379,6 +379,31 @@ async def save_generation_to_data_platform(
         )
         updates_by_key[(energy_source, t)].append(update)
 
+    # The rolling capacity is kept in the metadata, so the effective capacity stays as it is
+    if rolling_key := config.get("rolling_capacity_metadata_key"):
+        rolling_df = get_rolling_capacity_updates_df(
+            joined_df[joined_df["solar_generation_kw"] <= joined_df["capacity_kw"] * 1.09],
+            metadata_key=rolling_key,
+        )
+        for row in rolling_df.itertuples():
+            metadata = format_metadata_from_dict(dict(row.metadata))
+            metadata[rolling_key] = Value(number_value=int(row.new_rolling_capacity_watts))
+            logger.info(
+                f"UpdateLocation | loc={row.location_uuid} | {rolling_key}: "
+                f"{int(row.rolling_capacity_watts)} → {int(row.new_rolling_capacity_watts)} "
+                f"(at {row.target_datetime_utc})"
+            )
+
+            # Add to the capacity update of the same location and time, if there is one
+            key = (dp.EnergySource[row.energy_source], row.target_datetime_utc)
+            update = next(
+                (u for u in updates_by_key[key] if u.location_uuid == row.location_uuid), None
+            )
+            if update is None:
+                update = dp.BatchUpdateLocationCapacityRequestUpdate(location_uuid=row.location_uuid)
+                updates_by_key[key].append(update)
+            update.new_metadata = Struct(fields=metadata)
+
     if updates_by_key:
         update_count = sum(len(updates) for updates in updates_by_key.values())
         logger.info(f"updating {update_count} {country.upper()} location capacities")
@@ -443,6 +468,36 @@ async def save_generation_to_data_platform(
     if len(tasks) > 0:
         logger.info(f"creating observations for {len(tasks)} {country.upper()} locations")
         await _execute_async_tasks(tasks)
+
+
+def get_rolling_capacity_updates_df(df: pd.DataFrame, metadata_key: str) -> pd.DataFrame:
+    """Get the locations whose rolling capacity, kept in the metadata, needs to go up.
+
+    The rolling capacity only goes up, to the max generation. Each row is the first time the
+    generation goes above the stored rolling capacity. Locations without a rolling capacity in
+    their metadata are skipped, as it has to be added by hand first.
+    """
+    df = df.assign(
+        rolling_capacity_watts=df["metadata"].apply(
+            lambda x: _extract_metadata_value(x, metadata_key, "number")
+        ).astype(float),
+        generation_watts=df["solar_generation_kw"] * 1000,
+    )
+
+    missing = df["rolling_capacity_watts"].isna()
+    if missing.any():
+        logger.warning(
+            f"No {metadata_key} in the metadata of locations "
+            f"{df.loc[missing, 'location_uuid'].unique()}, so it is not updated"
+        )
+    df = df[~missing]
+
+    identity_cols = ["location_uuid", "energy_source"]
+    df = df.assign(
+        new_rolling_capacity_watts=df.groupby(identity_cols)["generation_watts"].transform("max")
+    )
+    df = df[df["generation_watts"] > df["rolling_capacity_watts"]]
+    return df.sort_values(by="target_datetime_utc").groupby(identity_cols).head(1)
 
 
 def get_update_capacity_df(df: pd.DataFrame, rolling_capacity: bool = False) -> pd.DataFrame:

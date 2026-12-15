@@ -44,6 +44,7 @@ def _get_country_config(country: str) -> dict:
             "observer_name": "nednl_no_curtailment",
             "country": "nl",
             "country_code": "NL",
+            "rolling_capacity_metadata_key": "rolling_capacity_watts",
         },
         "be": {
             "id_key": "region",
