@@ -379,12 +379,7 @@ async def save_generation_to_data_platform(
         )
         updates_by_key[(energy_source, t)].append(update)
 
-    # The rolling capacity is kept in the metadata, so the effective capacity stays as it is.
-    # Rolling only updates are sent in their own batches, so if one is rejected
-    # the capacity updates are still saved.
-    rolling_updates_by_key: dict[tuple, list[dp.BatchUpdateLocationCapacityRequestUpdate]] = (
-        defaultdict(list)
-    )
+    # The rolling capacity is kept in the metadata, so the effective capacity stays as it is
     if rolling_key := config.get("rolling_capacity_metadata_key"):
         rolling_df = get_rolling_capacity_updates_df(
             joined_df[joined_df["solar_generation_kw"] <= joined_df["capacity_kw"] * 1.09],
@@ -402,23 +397,17 @@ async def save_generation_to_data_platform(
             # Add to the capacity update of the same location and time, if there is one
             key = (dp.EnergySource[row.energy_source], row.target_datetime_utc)
             update = next(
-                (u for u in updates_by_key.get(key, []) if u.location_uuid == row.location_uuid),
-                None,
+                (u for u in updates_by_key[key] if u.location_uuid == row.location_uuid), None
             )
             if update is None:
                 update = dp.BatchUpdateLocationCapacityRequestUpdate(location_uuid=row.location_uuid)
-                rolling_updates_by_key[key].append(update)
+                updates_by_key[key].append(update)
             update.new_metadata = Struct(fields=metadata)
 
     if updates_by_key:
         update_count = sum(len(updates) for updates in updates_by_key.values())
         logger.info(f"updating {update_count} {country.upper()} location capacities")
         await _batch_update_location_capacities(client, updates_by_key)
-
-    if rolling_updates_by_key:
-        update_count = sum(len(updates) for updates in rolling_updates_by_key.values())
-        logger.info(f"updating {update_count} {country.upper()} location rolling capacities")
-        await _batch_update_location_capacities(client, rolling_updates_by_key)
 
     # Determine observer name based on country
     observer_name = config["observer_name"]

@@ -136,24 +136,3 @@ async def test_rolling_capacity_not_updated_for_nl_no_curtailment():
     await save_generation_to_data_platform(data, mock_client, config_name="nl_no_curtailment")
 
     mock_client.batch_update_location_capacity.assert_not_called()
-
-
-@pytest.mark.asyncio
-async def test_rolling_capacity_sent_apart_from_capacity_updates():
-    """Rolling only updates are in their own batch, so a rejected one can't drop capacity updates."""
-    mock_client = make_mock_client(STORED_ROLLING_CAPACITY_WATTS)
-    # the rolling capacity goes up at the first time, the capacity update is at the latest time
-    new_capacity_kw = 21_000_000
-    data = make_nl_data([16_000_000, 17_000_000, 10_000_000], new_capacity_kw)
-
-    await save_generation_to_data_platform(data, mock_client, config_name="nl")
-
-    assert mock_client.batch_update_location_capacity.call_count == 2
-    capacity_request, rolling_request = [
-        c.args[0] for c in mock_client.batch_update_location_capacity.call_args_list
-    ]
-    assert capacity_request.updates[0].new_effective_capacity_watts == new_capacity_kw * 1000
-    assert capacity_request.updates[0].new_metadata is None
-    assert rolling_request.updates[0].new_effective_capacity_watts is None
-    rolling = rolling_request.updates[0].new_metadata.fields["rolling_capacity_watts"]
-    assert rolling.number_value == 17_000_000_000
