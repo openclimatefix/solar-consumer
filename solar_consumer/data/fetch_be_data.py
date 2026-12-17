@@ -66,17 +66,19 @@ def _fetch_records_time_window(
     This avoids offset-based pagination limits by paging backwards in time
     using the `datetime` field.
 
-    A small backward step (1 second) is applied to the cursor on each
-    iteration to guarantee progress and avoid infinite loops when multiple
-    records share the same timestamp.
+    Several records (one per region) share each timestamp, so a page can end
+    inside a timestamp. The cursor therefore stays at the last timestamp of the
+    page (`datetime <= cursor`) and the next page repeats the records of that
+    timestamp. Records are deduplicated by (`datetime`, `region`). The loop
+    stops when a page adds no new record.
     """
 
     session = _build_session()
 
     all_records: list[dict] = []
+    seen: set[tuple] = set()
     cursor = end_utc
-    prev_cursor = None
-    
+
     while True:
         params = {
             "limit": REQUEST_LIMIT,
@@ -104,22 +106,18 @@ def _fetch_records_time_window(
          
         # Records are returned in reverse chronological order (newest → oldest)
         # due to `order_by=datetime desc`, so we page backwards in time.
-        all_records.extend(records)
+        new_records = [r for r in records if (r.get("datetime"), r.get("region")) not in seen]
+        if not new_records:
+            # the page only repeats records that were already fetched
+            break
+        seen.update((r.get("datetime"), r.get("region")) for r in new_records)
+        all_records.extend(new_records)
 
         last_datetime = records[-1].get("datetime")
         if not last_datetime:
             break
 
-        cursor = (
-            pd.to_datetime(last_datetime, utc=True)
-            - pd.Timedelta(seconds=1)
-        )
-
-        if prev_cursor is not None and cursor >= prev_cursor:
-            logger.warning("Cursor stalled at {}, stopping", cursor)
-            break
-
-        prev_cursor = cursor
+        cursor = pd.to_datetime(last_datetime, utc=True)
 
         if cursor < start_utc:
             break
