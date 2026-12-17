@@ -116,6 +116,53 @@ def test_check_national_capacity_equals_regional_sum():
     assert not result["update_capacity"].loc[2::3].any()  # no capacities can be update
 
 
+def _capacity_rows(timestamp, national, regional):
+    """National row (region 0) and the 12 regional rows of one timestamp."""
+    rows = []
+    if national is not None:
+        rows.append((timestamp, 0, national))
+    if regional is not None:
+        rows += [(timestamp, i, regional) for i in range(1, 13)]
+    return rows
+
+
+def _capacity_frame(rows):
+    data = pd.DataFrame(rows, columns=["target_datetime_utc", "region_id", "capacity_kw"])
+    data["update_capacity"] = True
+    return data
+
+
+def test_check_national_capacity_national_without_regions():
+    # the last timestamp has a national row but no regional rows
+    t0, t1, t2 = pd.date_range("2025-01-14 05:30:00", periods=3, freq="30min")
+    data = _capacity_frame(
+        _capacity_rows(t0, 1200, 100)
+        + _capacity_rows(t1, 1200, 100)
+        + _capacity_rows(t2, 1200, None)
+    )
+
+    result = check_national_capacity_equals_regional_sum(data)
+
+    updated = result.groupby("target_datetime_utc")["update_capacity"].all()
+    assert updated.to_dict() == {t0: True, t1: True, t2: False}
+
+
+def test_check_national_capacity_timestamps_differ_with_equal_lengths():
+    # national rows at t0 and t1, regional rows at t1 and t2: the series have the same length
+    # but different timestamps. Only t1 can be compared and its capacities add up.
+    t0, t1, t2 = pd.date_range("2025-01-14 05:30:00", periods=3, freq="30min")
+    data = _capacity_frame(
+        _capacity_rows(t0, 1200, None)
+        + _capacity_rows(t1, 1200, 100)
+        + _capacity_rows(t2, None, 50)
+    )
+
+    result = check_national_capacity_equals_regional_sum(data)
+
+    updated = result.groupby("target_datetime_utc")["update_capacity"].all()
+    assert updated.to_dict() == {t0: False, t1: True, t2: False}
+
+
 @patch("solar_consumer.data.fetch_nl_data.EntsoePandasClient")
 def test_get_entsoe_day_prices(mock_entsoe_pandas_client):
     start = pd.Timestamp("2026-05-12").tz_localize("UTC")
