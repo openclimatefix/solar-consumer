@@ -148,6 +148,19 @@ class TestSaveGenerationToDataPlatform(unittest.IsolatedAsyncioTestCase):
                 expected_create_call_observation_counts=[3],
                 should_error=False,
             ),
+            TestCase(
+                name="GSP with only NaN generation is skipped, others are saved",
+                input_df=pd.DataFrame({
+                    "gsp_id": [1, 1, 2, 2],
+                    "regime": ["test"] * 4,
+                    "capacity_kw": [1e3, 1e3, 2e3, 2e3],
+                    "solar_generation_kw": [50, 100, np.nan, np.nan],
+                    "target_datetime_utc": pd.date_range(start="2023-01-01", periods=4, freq="h"),
+                }),
+                expected_update_capacities=[2e6],
+                expected_create_call_observation_counts=[2],
+                should_error=False,
+            ),
         ]
 
         for case in testcases:

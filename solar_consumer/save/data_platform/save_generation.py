@@ -405,6 +405,10 @@ async def save_generation_to_data_platform(
 
     # 3. Generate the CreateObservationRequest objects from the DataFrame.
 
+    # NaN generation, e.g. a GSP without PVLive data, cannot be saved as an observation.
+    # The capacity updates above are kept, as the capacity does not depend on the generation.
+    joined_df = joined_df.dropna(subset=["solar_generation_kw"])
+
     # lets check none of the values are above 109% of the capacity
     # the limit is 110% but sometimes there are some rounding errors
     # if they are lets remove them
