@@ -488,7 +488,7 @@ def _get_rolling_capacity_updates_df(df: pd.DataFrame, metadata_key: str) -> pd.
     return df.sort_values(by="target_datetime_utc").groupby(identity_cols).head(1)
 
 
-def get_update_capacity_df(df: pd.DataFrame, config: dict | None = None) -> pd.DataFrame:
+def get_update_capacity_df(df: pd.DataFrame, config: dict) -> pd.DataFrame:
     """Get the rows that need to be updated based on capacity change.
 
     With ``rolling_capacity`` in the config the capacity only ever goes up, never down.
@@ -497,7 +497,6 @@ def get_update_capacity_df(df: pd.DataFrame, config: dict | None = None) -> pd.D
     added too, in ``new_rolling_capacity_watts``. A row can have a new capacity, a new rolling
     capacity or both, so each location and time gets one update.
     """
-    config = config or {}
     rolling_capacity = config.get("rolling_capacity", False)
     rolling_key = config.get("rolling_cap_metadata_key")
     all_df = df
@@ -539,10 +538,8 @@ def get_update_capacity_df(df: pd.DataFrame, config: dict | None = None) -> pd.D
     updates_df = deduped_df.groupby(dedup_keys).head(1).sort_index()
 
     if rolling_key:
-        rolling_df = _get_rolling_capacity_updates_df(
-            all_df[all_df["solar_generation_kw"] <= all_df["capacity_kw"] * 1.09],
-            metadata_key=rolling_key,
-        )
+        df = all_df[all_df["solar_generation_kw"] <= all_df["capacity_kw"] * 1.09]
+        rolling_df = _get_rolling_capacity_updates_df(df=df, metadata_key=rolling_key)
         keys = ["join_key", "location_uuid", "energy_source", "target_datetime_utc"]
         rolling_df = rolling_df.reset_index()[
             keys + ["metadata", "rolling_capacity_watts", "new_rolling_capacity_watts"]
